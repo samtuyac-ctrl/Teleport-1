@@ -1,0 +1,159 @@
+-- SERVICES
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+
+-- PLAYER
+local player = Players.LocalPlayer
+local mouse = player:GetMouse()
+
+-- STATES
+local teleportEnabled = false
+local cooldownTime = 2   -- fixed cooldown in seconds
+local onCooldown = false
+local savedCFrame = nil
+
+-- MOBILE TAP SETTINGS
+local touchStartPos, touchStartTime
+local MAX_TAP_TIME = 0.25
+local MAX_TAP_MOVE = 15
+
+-- GET HRP
+local function getHRP()
+    local char = player.Character or player.CharacterAdded:Wait()
+    return char:WaitForChild("HumanoidRootPart")
+end
+
+------------------------------------------------
+-- TELEPORT SOUND
+------------------------------------------------
+local tpSound = Instance.new("Sound")
+tpSound.SoundId = "rbxassetid://123456789" -- 🔊 put your teleport sound ID
+tpSound.Volume = 1
+tpSound.Parent = player:WaitForChild("PlayerGui")
+
+------------------------------------------------
+-- GUI
+------------------------------------------------
+local gui = Instance.new("ScreenGui", player.PlayerGui)
+
+local frame = Instance.new("Frame", gui)
+frame.Size = UDim2.new(0, 180, 0, 120)
+frame.Position = UDim2.new(0.05, 0, 0.4, 0)
+frame.BackgroundColor3 = Color3.fromRGB(30,30,30)
+frame.BorderSizePixel = 0
+frame.Active = true
+
+local title = Instance.new("TextLabel", frame)
+title.Size = UDim2.new(1,0,0,20)
+title.Text = "Teleport Menu"
+title.TextScaled = true
+title.BackgroundColor3 = Color3.fromRGB(55,55,55)
+title.TextColor3 = Color3.new(1,1,1)
+
+local toggle = Instance.new("TextButton", frame)
+toggle.Size = UDim2.new(1,-10,0,24)
+toggle.Position = UDim2.new(0,5,0,24)
+toggle.Text = "TP: OFF"
+toggle.TextScaled = true
+toggle.BackgroundColor3 = Color3.fromRGB(170,0,0)
+toggle.TextColor3 = Color3.new(1,1,1)
+
+local saveBtn = Instance.new("TextButton", frame)
+saveBtn.Size = UDim2.new(0.48,0,0,22)
+saveBtn.Position = UDim2.new(0.02,0,0,52)
+saveBtn.Text = "Save Point"
+saveBtn.TextScaled = true
+
+local backBtn = Instance.new("TextButton", frame)
+backBtn.Size = UDim2.new(0.48,0,0,22)
+backBtn.Position = UDim2.new(0.5,0,0,52)
+backBtn.Text = "Go Back"
+backBtn.TextScaled = true
+
+local warn = Instance.new("TextLabel", frame)
+warn.Size = UDim2.new(1,0,0,18)
+warn.Position = UDim2.new(0,0,0,76)
+warn.BackgroundTransparency = 1
+warn.TextScaled = true
+warn.TextColor3 = Color3.fromRGB(255,120,120)
+
+------------------------------------------------
+-- BUTTON LOGIC
+------------------------------------------------
+toggle.MouseButton1Click:Connect(function()
+    teleportEnabled = not teleportEnabled
+    toggle.Text = teleportEnabled and "TP: ON" or "TP: OFF"
+    toggle.BackgroundColor3 = teleportEnabled and Color3.fromRGB(0,170,0)
+        or Color3.fromRGB(170,0,0)
+end)
+
+saveBtn.MouseButton1Click:Connect(function()
+    savedCFrame = getHRP().CFrame
+    warn.Text = "Saved!"
+    task.delay(1,function() warn.Text="" end)
+end)
+
+backBtn.MouseButton1Click:Connect(function()
+    if savedCFrame and not onCooldown then
+        onCooldown = true
+        tpSound:Play()
+        getHRP().CFrame = savedCFrame
+        task.delay(cooldownTime,function() onCooldown = false end)
+    end
+end)
+
+------------------------------------------------
+-- MOBILE TAP TELEPORT
+------------------------------------------------
+UserInputService.InputBegan:Connect(function(input,gp)
+    if gp then return end
+    if input.UserInputType == Enum.UserInputType.Touch then
+        touchStartPos = input.Position
+        touchStartTime = tick()
+    end
+end)
+
+UserInputService.InputEnded:Connect(function(input,gp)
+    if gp or not teleportEnabled or onCooldown then return end
+    if input.UserInputType ~= Enum.UserInputType.Touch then return end
+
+    if (tick()-touchStartTime)<=MAX_TAP_TIME and
+       (input.Position-touchStartPos).Magnitude<=MAX_TAP_MOVE then
+        if mouse.Target then
+            onCooldown = true
+            tpSound:Play()
+            getHRP().CFrame = CFrame.new(mouse.Hit.Position + Vector3.new(0,3,0))
+            task.delay(cooldownTime,function() onCooldown=false end)
+        end
+    end
+end)
+
+------------------------------------------------
+-- PC CLICK SUPPORT
+------------------------------------------------
+mouse.Button1Down:Connect(function()
+    if UserInputService.TouchEnabled then return end
+    if teleportEnabled and not onCooldown and mouse.Target then
+        onCooldown = true
+        tpSound:Play()
+        getHRP().CFrame = CFrame.new(mouse.Hit.Position + Vector3.new(0,3,0))
+        task.delay(cooldownTime,function() onCooldown=false end)
+    end
+end)
+
+------------------------------------------------
+-- DRAG MENU
+------------------------------------------------
+local drag, start, pos
+title.InputBegan:Connect(function(i)
+    if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then
+        drag=true start=i.Position pos=frame.Position
+    end
+end)
+title.InputEnded:Connect(function() drag=false end)
+UserInputService.InputChanged:Connect(function(i)
+    if drag then
+        local d=i.Position-start
+        frame.Position=UDim2.new(pos.X.Scale,pos.X.Offset+d.X,pos.Y.Scale,pos.Y.Offset+d.Y)
+    end
+end)
